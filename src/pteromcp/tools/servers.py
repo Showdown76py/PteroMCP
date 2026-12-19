@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from pteromcp.tools._summary import compact_servers
+
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
 
@@ -17,6 +19,7 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
         description=(
             "List all servers on the panel. Useful include values: 'allocations', 'user', "
             "'node', 'egg', 'variables', 'databases'."
+            " Use compact=true for IDs, names, nodes and status only."
         ),
     )
     async def servers_list(
@@ -24,6 +27,7 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
         page: int = 1,
         include: str | None = None,
         filter_name: str | None = None,
+        compact: bool = False,
     ) -> dict[str, Any]:
         client = await get_client()
         params: dict[str, Any] = {"per_page": per_page, "page": page}
@@ -31,7 +35,8 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
             params["include"] = include
         if filter_name:
             params["filter[name]"] = filter_name
-        return await client.get("/servers", params=params) or {}
+        payload = await client.get("/servers", params=params) or {}
+        return compact_servers(payload) if compact else payload
 
     @mcp.tool(
         name="servers_get",

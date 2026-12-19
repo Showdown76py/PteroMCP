@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from pteromcp.tools._summary import compact_servers
+
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
 
@@ -30,18 +32,21 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
         description=(
             "List the servers visible to the user. The panel returns short identifiers — "
             "use them in the rest of the client_* tools."
+            " Use compact=true for IDs, names, nodes and status only."
         ),
     )
     async def client_servers_list(
         per_page: int = 50,
         page: int = 1,
         include: str | None = None,
+        compact: bool = False,
     ) -> dict[str, Any]:
         client = await get_client()
         params: dict[str, Any] = {"per_page": per_page, "page": page}
         if include:
             params["include"] = include
-        return await client.get("", surface="client", params=params) or {}
+        payload = await client.get("", surface="client", params=params) or {}
+        return compact_servers(payload) if compact else payload
 
     @mcp.tool(
         name="client_server_get",
@@ -101,7 +106,6 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
         client = await get_client()
         return await client.get(f"/servers/{server}/websocket", surface="client") or {}
 
-    # --- File operations --------------------------------------------------
 
     @mcp.tool(
         name="client_files_list",
@@ -121,14 +125,7 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
     )
     async def client_files_contents(server: str, file: str) -> dict[str, Any]:
         client = await get_client()
-        payload = await client.get(
-            f"/servers/{server}/files/contents",
-            surface="client",
-            params={"file": file},
-        )
-        if isinstance(payload, dict) and "data" in payload:
-            return payload
-        return {"data": payload, "file": file}
+        return {"data": await client.read_file(server, file), "file": file}
 
     @mcp.tool(
         name="client_files_write",
@@ -136,22 +133,8 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
     )
     async def client_files_write(server: str, file: str, contents: str) -> dict[str, Any]:
         client = await get_client()
-        # The write endpoint uses raw text body, not JSON. Build a manual request.
-        # We piggy-back on the client by encoding as JSON-safe payload — most
-        # panels accept text/plain so we go through httpx directly.
-        request_url = f"/api/client/servers/{server}/files/write"
-        response = await client.http.request(
-            "POST",
-            request_url,
-            params={"file": file},
-            content=contents.encode("utf-8"),
-            headers={
-                **client._auth_header("client"),  # type: ignore[attr-defined]
-                "Content-Type": "text/plain",
-            },
-        )
-        response.raise_for_status()
-        return {"written": True, "file": file, "bytes": len(contents)}
+        size = await client.write_file(server, file, contents)
+        return {"written": True, "file": file, "bytes": size}
 
     @mcp.tool(
         name="client_files_rename",
@@ -324,3 +307,15 @@ def register(mcp: FastMCP, get_client: ClientFactory, settings: Settings) -> Non
             surface="client",
         )
         return {"executed": True, "schedule_id": schedule_id}
+
+    @mcp.tool(description="List recent server activity events (audit log), newest first.")
+    async def client_server_activity(server: str, page: int = 1, per_page: int = 25) -> dict[str, Any]:
+        client = await get_client()
+        return await client.get(
+            f"/servers/{server}/activity", surface="client", params={"page": page, "per_page": per_page}
+        ) or {}
+
+    @mcp.tool(description="List IP addresses and ports assigned to this server.")
+    async def client_network_allocations(server: str) -> dict[str, Any]:
+        client = await get_client()
+        return await client.get(f"/servers/{server}/network/allocations", surface="client") or {}

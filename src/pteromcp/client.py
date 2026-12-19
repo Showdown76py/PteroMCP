@@ -106,39 +106,59 @@ class PanelClient:
         params: dict[str, Any] | None = None,
         json: Any = None,
     ) -> JSON | None:
+        response = await self._send(method, path, surface=surface, params=params, json=json)
+        if response.status_code == 204 or not response.content:
+            return None
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = response.text
+        return payload if isinstance(payload, dict) else {"data": payload}
+
+    async def read_file(self, server: str, file: str) -> str:
+        response = await self._send(
+            "GET", f"/servers/{server}/files/contents", surface="client", params={"file": file}
+        )
+        return response.content.decode("utf-8")
+
+    async def write_file(self, server: str, file: str, contents: str) -> int:
+        body = contents.encode("utf-8")
+        await self._send(
+            "POST", f"/servers/{server}/files/write", surface="client",
+            params={"file": file}, content=body,
+        )
+        return len(body)
+
+    async def _send(
+        self, method: str, path: str, *, surface: Surface,
+        params: dict[str, Any] | None = None, json: Any = None, content: bytes | None = None,
+    ) -> httpx.Response:
         method = method.upper()
         if self.settings.read_only and method in MUTATING_METHODS:
             raise ReadOnlyError(method, path)
 
-        # Normalise the path: callers may pass either `nodes` or `/nodes`.
-        path = path if path.startswith("/") else f"/{path}"
+        # some proxies redirect /api/client/ to /api/client
+        path = f"/{path.lstrip('/')}" if path.strip("/") else ""
         full = f"/api/{surface}{path}"
 
+        headers = self._auth_header(surface)
+        if content is not None:
+            headers["Content-Type"] = "text/plain; charset=utf-8"
         response = await self.http.request(
             method,
             full,
             params=_clean_params(params),
             json=json,
-            headers=self._auth_header(surface),
+            content=content,
+            headers=headers,
         )
 
-        if response.status_code == 204 or not response.content:
-            if 200 <= response.status_code < 300:
-                return None
-            raise PanelHTTPError(
-                response.status_code,
-                f"HTTP {response.status_code} (empty body)",
-                method=method,
-                url=full,
-            )
-
+        if response.is_success:
+            return response
         try:
             payload = response.json()
         except ValueError:
             payload = response.text
-
-        if 200 <= response.status_code < 300:
-            return payload if isinstance(payload, dict) else {"data": payload}
 
         raise PanelHTTPError(
             response.status_code,

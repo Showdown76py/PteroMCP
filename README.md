@@ -157,7 +157,7 @@ wrong; the error message tells you which.
 
 ## Tool reference
 
-All 68 tools are grouped by category. Every tool accepts JSON arguments and
+All 70 tools are grouped by category. Every tool accepts JSON arguments and
 returns the panel's JSON payload (occasionally with a confirmation envelope
 for mutating endpoints).
 
@@ -252,6 +252,11 @@ for mutating endpoints).
 | `databases_reset_password`    | Rotate the database password                      |
 | `databases_delete`            | Delete a database                                 |
 
+Both `servers_list` and `client_servers_list` accept `compact=true` to keep
+identifiers, names, nodes and status fields while preserving pagination.
+The default returns the full panel response. Compact mode discards included
+relationships and startup configuration.
+
 ### Client surface (`/api/client/*` — requires `PTEROMCP_CLIENT_KEY`)
 
 | Tool                          | Description                                                 |
@@ -260,12 +265,14 @@ for mutating endpoints).
 | `client_servers_list`         | List servers visible to the user                            |
 | `client_server_get`           | Fetch one server by short identifier                        |
 | `client_server_resources`     | Live CPU/memory/disk/network usage                          |
+| `client_server_activity`      | Paginated server audit events (`page`, `per_page`)           |
+| `client_network_allocations`  | IP addresses and ports assigned to the server                |
 | `client_server_power`         | `start` / `stop` / `restart` / `kill`                       |
 | `client_server_command`       | Send a console command                                      |
 | `client_server_websocket`     | Short-lived URL + token for live console / commands         |
 | `client_files_list`           | List files in a directory                                   |
-| `client_files_contents`       | Read a file's contents as a string                          |
-| `client_files_write`          | Overwrite a file (creates intermediate dirs)                |
+| `client_files_contents`       | Read exact UTF-8 text in `data`, including JSON and empty files                          |
+| `client_files_write`          | Write UTF-8 text and return its byte count                |
 | `client_files_rename`         | Rename / move a list of files                               |
 | `client_files_copy`           | Duplicate a file                                            |
 | `client_files_delete`         | Delete files or directories                                 |
